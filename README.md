@@ -2,6 +2,8 @@
 
 Offline benchmark and local log estimator for [RK Gateway](https://github.com/ReiKappel/rk-gateway-public), an AI gateway with complexity routing, an exact-match response cache and an Agent Loop Guard.
 
+> **Note:** this repository is a simplified, reproducible model of RK Gateway's routing, response cache and Loop Guard, built for benchmarking. It is not the product's code, and the product's implementation differs.
+
 It replays the published 50-request agent workload and the 50-request runaway loop, and reproduces the verified RK Gateway benchmark numbers. It can also read your own JSONL logs and estimate what the same traffic would cost through RK Gateway.
 
 Pure Python 3.10+ standard library. No `pip install`, no API keys, no network calls. Your logs never leave your machine.
