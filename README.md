@@ -1,6 +1,6 @@
 # rk-gateway-bench
 
-Offline benchmark and local log estimator for [RK Gateway](https://github.com/ReiKappel/rk-gateway), an open-source AI gateway with complexity routing, an exact-match response cache and an Agent Loop Guard.
+Offline benchmark and local log estimator for [RK Gateway](https://github.com/ReiKappel/rk-gateway-public), an AI gateway with complexity routing, an exact-match response cache and an Agent Loop Guard.
 
 It replays the published 50-request agent workload and the 50-request runaway loop, and reproduces the verified RK Gateway benchmark numbers. It can also read your own JSONL logs and estimate what the same traffic would cost through RK Gateway.
 
@@ -116,7 +116,7 @@ Projected monthly savings: if the log spans at least one day, the saved amount i
 
 ## Links
 
-- RK Gateway source: https://github.com/ReiKappel/rk-gateway
+- RK Gateway: https://github.com/ReiKappel/rk-gateway-public
 - Live playground (no signup): https://rkgateway.dev/playground
 - Savings calculator: https://rkgateway.dev/calculator
 - Claude Code cost guide: https://rkgateway.dev/guides/claude-code-cost
