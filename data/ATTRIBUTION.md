@@ -29,6 +29,6 @@ This repository stores:
 - `tracelab_claude_sample_500.jsonl`: 500 Claude Code rounds with token counts and metadata, no prompt text
 - `tracelab_claude_corpus.json`: aggregate Claude Code token sums, user counts, and the observation window used for the monthly team projection
 
-TraceLab already strips prompts, responses, paths, and tool inputs. Do not try to re-identify contributors.
+TraceLab already strips prompts, responses, paths, tool inputs, and tool outputs. The public records also omit request fields such as `max_tokens`. Do not try to re-identify contributors.
 
 Changes made here: filtered to Claude Code rounds, sampled 500 rounds, and aggregated corpus totals. Original TraceLab records are not reproduced in full.

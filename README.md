@@ -103,11 +103,51 @@ Sources:
 
 Claude Sonnet 5.6 is listed at the same $2 / $10 input and output prices on the same Anthropic page. The bench keeps Sonnet 5.5 because that is the flagship id used by this repository's router model.
 
+## Agent step routing check
+
+A later gateway rule can send an agent step to the fast model only when all of these hold:
+
+- the latest turn is only tool results
+- those results come from known observe tools such as grep, glob, ls, list_dir, or git_status, each at most 12000 chars, or from short reads such as read_file at most 4000 chars
+- the previous assistant turn named those tools
+- the results contain no error markers such as tracebacks
+- `max_tokens` is unset or at most 1024
+- edit, write, patch, shell, test, and unknown tools stay on the prompt router
+- first turns stay on the prompt router
+
+This bench does **not** add an "agent sessions with step routing" scenario. The TraceLab metadata is not enough to apply that rule without guessing.
+
+On the same 500 sampled Claude Code rounds used for token counts:
+
+- 424 rounds start with `tool_result`
+- 494 rounds have `round_index` greater than 0
+- 6 rounds have `round_index` 0
+- 419 rounds are tool results only, 76 are user messages only, and 5 mix both
+
+Fields that are present in TraceLab v0.0.2 and would be usable for a partial check:
+
+- `first_input_event_type`, `current_user_message_count`, `current_tool_result_count`, `current_tool_result_chars`
+- incoming `timing_events` of type `tool_result`: `tool_call_id`, `result_chars`, `is_error`
+- previous-round `tools`: `tool_name`, `tool_call_id`, `result_chars`, `is_error`
+- `round_index`
+
+On this 500-round sample, every incoming tool result joined to a previous-round tool name: 424 rounds and 526 tool-result events. Incoming `tool_result` events themselves do not carry `tool_name`.
+
+Fields required by the rule and missing from TraceLab:
+
+- `max_tokens` and `max_completion_tokens` are absent from every TraceLab v0.0.2 record. A missing field is not evidence that the original request left `max_tokens` unset.
+- Tool result text is stripped. Traceback strings and other error markers in the result body cannot be checked. The `is_error` flag is not the same test. On the 500-round sample, 18 incoming tool results have `is_error` true.
+- Prompt and user-message text are stripped. Rounds that fail the step rule, and first turns, would still need the prompt router. That router cannot run on TraceLab text.
+- The committed 500-row extract stores token counts and `first_input_event_type` only. It does not store the tool fields above.
+
+Because `max_tokens` and result text are missing, the bench keeps the current scenarios and headline numbers unchanged.
+
 ## Limitations
 
 - Quality is not measured. No model is called.
 - The 500-request pairing joins SWE-bench issue text to TraceLab token counts from unrelated sessions. Routing and token volume are both real. They are not from the same original request.
 - TraceLab prompts are stripped, so `rk-auto` cannot be applied to the raw Claude Code turns. Routing uses SWE-bench issue text, which is a first-turn coding task, not a full tool loop.
+- TraceLab also omits `max_tokens` and tool-result text, so the conservative agent step-routing rule cannot be simulated honestly. See Agent step routing check.
 - SWE-bench Verified is 500 Python GitHub issues. It is not a full sample of day-to-day agent chat, and it under-represents short non-code prompts.
 - The monthly team figure scales TraceLab Claude Code users to a 10-developer team. TraceLab users are not a random sample of all companies.
 - Codex rounds are excluded from the dollar totals because the baseline model in this bench is Claude Sonnet 5.5.
