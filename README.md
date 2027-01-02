@@ -1,6 +1,8 @@
 # rk-gateway-bench
 
-Offline benchmark and local log estimator for [RK Gateway](https://github.com/ReiKappel/rk-gateway-public), an AI gateway with complexity routing, an exact-match response cache and an Agent Loop Guard.
+Offline benchmark and local log estimator for [RK Gateway](https://rkgateway.dev), an AI gateway that puts USD caps and Loop Guard in front of Claude Code, Cursor and Codex. Public docs and the Docker image: [ReiKappel/rk-gateway-public](https://github.com/ReiKappel/rk-gateway-public).
+
+The default run is the 500-request public coding workload. Heavy coding saved **8.74%**. Loop Guard blocked **45 of 50** repeats. The older **61.81%** figure is only the lighter mixed mock from `python3 bench.py --legacy`.
 
 > **Note:** this repository is a simplified, reproducible model of RK Gateway's routing, response cache and Loop Guard, built for benchmarking. It is not the product's code, and the product's implementation differs.
 
@@ -29,7 +31,7 @@ Headline figures from that command, using public list prices checked on 2027-01-
 
 **Quality is not measured.** This bench never calls a model, so it does not report resolve rate, answer quality, or the chance that a fast-routed task would have failed.
 
-The older 50-request mock with fixed 1000/500 token counts is still available as `python3 bench.py --legacy`. That mock saved 61.81% on a hand-built mix with many simple prompts. The 500-request public workload is the default result.
+The older 50-request mock with fixed 1000/500 token counts is still available as `python3 bench.py --legacy`. That mock saved 61.81% on a hand-built mix with many simple prompts. It is the legacy lighter mixed result, not the default. The 500-request public workload is the default result.
 
 ## Quickstart
 
@@ -227,7 +229,9 @@ The `--logs` path still uses the original per-token input and output prices in `
 
 ## Links
 
-- RK Gateway: https://github.com/ReiKappel/rk-gateway-public
+- RK Gateway: https://rkgateway.dev
+- Public docs and Docker image: https://github.com/ReiKappel/rk-gateway-public
+- Pricing: https://rkgateway.dev/pricing
 - Live playground (no signup): https://rkgateway.dev/playground
 - Savings calculator: https://rkgateway.dev/calculator
 - Claude Code cost guide: https://rkgateway.dev/guides/claude-code-cost
