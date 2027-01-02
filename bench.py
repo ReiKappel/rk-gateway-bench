@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """RK Gateway offline benchmark.
 
-Replays the verified 50-request agent workload and the 50-request runaway loop
-through an offline reimplementation of RK Gateway's complexity router, exact-match
-response cache and Agent Loop Guard. It can also estimate savings on your own
-JSONL logs (Claude Code transcripts or OpenAI/Anthropic request logs).
+Default run: 500 SWE-bench Verified coding tasks paired with TraceLab Claude
+Code token counts, rk-auto routing, a Loop Guard runaway loop, and a 10-developer
+monthly dollar projection. `--legacy` replays the original 50-request mock
+workload. `--logs` estimates savings on your own JSONL logs.
 
 Pure Python standard library. No API keys, no network calls, nothing leaves
 this machine.
@@ -12,6 +12,7 @@ this machine.
 Usage:
   python3 bench.py
   python3 bench.py --json
+  python3 bench.py --legacy
   python3 bench.py --logs ~/.claude/projects/
   python3 bench.py --logs requests.jsonl --threshold 5 --json
 """
@@ -839,7 +840,8 @@ def logs_markdown(r: dict[str, Any]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="RK Gateway offline benchmark and local log savings estimator.")
-    p.add_argument("--mode", choices=["sample"], default="sample", help="run the bundled sample traces (default)")
+    p.add_argument("--legacy", action="store_true",
+                   help="run the original 50-request fixed-token mock workload")
     p.add_argument("--logs", help="JSONL file or directory of .jsonl logs to estimate locally")
     p.add_argument("--json", action="store_true", help="print machine-readable JSON")
     p.add_argument("--threshold", type=int, default=DEFAULT_LOOP_REPEATS,
@@ -862,11 +864,20 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(res, indent=2, ensure_ascii=False) if args.json else logs_markdown(res))
         return 0
 
-    res = run_sample(args.threshold)
+    if args.legacy:
+        res = run_sample(args.threshold)
+        if args.json:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        else:
+            print(sample_markdown(res))
+        return 0
+
+    import public_workload
+    res = public_workload.run_public(args.threshold)
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     else:
-        print(sample_markdown(res))
+        print(public_workload.public_markdown(res))
     return 0
 
 

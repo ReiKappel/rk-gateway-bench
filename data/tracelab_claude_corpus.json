@@ -1,0 +1,37 @@
+{
+  "source": "UW-SyFI/TraceLab v0.0.2",
+  "source_jsonl_gz_sha256": "11ce51ec0a25e3d1d95b025bca2f7d1647e47571eb7cc968acd5fc64d4b4fb65",
+  "license": "CC BY 4.0",
+  "provider_filter": "claude",
+  "claude_rounds": 305445,
+  "claude_users": 46,
+  "claude_sessions": 5319,
+  "first_timestamp": "2025-10-03T20:30:26.487000Z",
+  "last_timestamp": "2026-07-24T08:38:02.702000Z",
+  "span_days": 293.5052802662037,
+  "token_sums": {
+    "uncached": 46944003,
+    "cache_write": 3257873460,
+    "cache_read": 65795492807,
+    "output": 256668683,
+    "input": 69100310270
+  },
+  "input_tokens_p50": 149779,
+  "input_tokens_p90": 543374,
+  "prefix_tokens_p50": 141239,
+  "append_tokens_p50": 992,
+  "output_tokens_p50": 354,
+  "output_tokens_p90": 2064,
+  "sample_rule": "Take every 610th Claude Code round in TraceLab v0.0.2 JSONL file order, first 500. 305445 // 500 = 610.",
+  "sample_step": 610,
+  "loop_median_input_round": {
+    "selection": "Claude Code round whose input_tokens_total is the median value; ties broken by file order.",
+    "input_tokens_total": 149779,
+    "claude_uncached_input_tokens": 2,
+    "claude_cache_creation_input_tokens": 738,
+    "claude_cache_read_input_tokens": 149039,
+    "output_tokens": 785,
+    "timestamp": "2026-06-01T21:51:31.267Z",
+    "round_id": "round_062d5a048f5b5c60"
+  }
+}

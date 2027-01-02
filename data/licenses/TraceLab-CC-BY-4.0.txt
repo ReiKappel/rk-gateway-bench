@@ -1,0 +1,12 @@
+TraceLab public coding-agent trace dataset
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Source: TraceLab, SyFI Lab, University of Washington
+https://github.com/uw-syfi/TraceLab
+https://huggingface.co/datasets/UW-SyFI/TraceLab
+Release: v0.0.2
+
+This repository redistributes a derived extract of token counts and metadata
+from the TraceLab v0.0.2 JSONL release. Prompts and responses were already
+removed by the TraceLab sanitization pipeline. See data/ATTRIBUTION.md.
