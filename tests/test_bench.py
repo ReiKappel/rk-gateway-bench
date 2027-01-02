@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import bench  # noqa: E402
+import public_workload  # noqa: E402
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess:
@@ -42,26 +43,95 @@ class SampleWorkloadTest(unittest.TestCase):
         self.assertEqual(s2["status_sequence"], [200] * 5 + [429] * 45)
 
     def test_cli_default_output(self):
-        p = run_cli()
+        p = run_cli("--legacy")
         self.assertEqual(p.returncode, 0, p.stderr)
         for needle in ("0.350000", "0.133650", "$0.216350 (61.81%)", "| 32 |", "| 18 |", "| 13 |",
                        "0.035000", "0.315000 (90.00%)"):
             self.assertIn(needle, p.stdout)
 
     def test_cli_json(self):
-        p = run_cli("--json")
+        p = run_cli("--legacy", "--json")
         self.assertEqual(p.returncode, 0, p.stderr)
         data = json.loads(p.stdout)
         self.assertEqual(data["scenario_1_routing_cache"]["rk_gateway"]["usd"], 0.13365)
         self.assertEqual(data["scenario_2_loop_guard"]["requests_blocked_429"], 45)
 
     def test_deterministic(self):
-        self.assertEqual(run_cli("--json").stdout, run_cli("--json").stdout)
+        self.assertEqual(run_cli("--legacy", "--json").stdout, run_cli("--legacy", "--json").stdout)
 
     def test_threshold_changes_loop(self):
         s2 = bench.run_sample(threshold=10)["scenario_2_loop_guard"]
         self.assertEqual(s2["requests_allowed"], 10)
         self.assertEqual(s2["requests_blocked_429"], 40)
+
+
+class PublicWorkloadTest(unittest.TestCase):
+    def test_five_hundred_requests_and_routing(self):
+        res = public_workload.run_public()
+        s1 = res["scenario_1_swebench_tracelab"]
+        self.assertEqual(s1["total_requests"], 500)
+        self.assertEqual(s1["rk_gateway"]["fast"], 58)
+        self.assertEqual(s1["rk_gateway"]["flagship"], 442)
+        self.assertEqual(s1["rk_gateway"]["cache_hits"], 0)
+        self.assertEqual(s1["baseline"]["usd"], 25.475085)
+        self.assertEqual(s1["rk_gateway"]["usd"], 23.248163)
+        self.assertEqual(s1["usd_saved"], 2.226922)
+        self.assertEqual(s1["pct_saved"], 8.74)
+        self.assertFalse(res["quality_measured"])
+
+    def test_quality_proxy_and_loop_and_month(self):
+        res = public_workload.run_public()
+        proxy = res["scenario_2_quality_proxy"]
+        self.assertEqual(proxy["fast"], 28)
+        self.assertEqual(proxy["flagship"], 472)
+        self.assertEqual(proxy["pct_saved"], 5.54)
+        loop = res["scenario_3_loop_guard"]
+        self.assertEqual(loop["loop_requests"], 50)
+        self.assertEqual(loop["requests_allowed"], 5)
+        self.assertEqual(loop["requests_blocked_429"], 45)
+        self.assertEqual(loop["status_sequence"], [200] * 5 + [429] * 45)
+        self.assertEqual(loop["pct_burn_prevented"], 90.0)
+        month = res["monthly_team"]
+        self.assertEqual(month["team_size"], 10)
+        self.assertEqual(month["claude_users"], 46)
+        self.assertEqual(month["claude_rounds"], 305445)
+        self.assertAlmostEqual(month["team_baseline_month_usd"], 386.293497, places=6)
+        self.assertAlmostEqual(month["projected_team_saved_month_usd"], 33.768113, places=6)
+
+    def test_cli_default_is_public_workload(self):
+        p = run_cli()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        for needle in (
+            "Requests: 500",
+            "$2.226922 (8.74%)",
+            "$386.29 per 30-day month",
+            "$33.77 per 30-day month",
+            "Quality is not measured.",
+            "| 58 |",
+            "| 442 |",
+        ):
+            self.assertIn(needle, p.stdout)
+
+    def test_cli_json_public(self):
+        p = run_cli("--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        data = json.loads(p.stdout)
+        self.assertEqual(data["scenario_1_swebench_tracelab"]["total_requests"], 500)
+        self.assertEqual(data["scenario_3_loop_guard"]["requests_blocked_429"], 45)
+
+    def test_public_deterministic(self):
+        self.assertEqual(run_cli("--json").stdout, run_cli("--json").stdout)
+
+    def test_list_prices(self):
+        sonnet = public_workload.LIST_PRICES[bench.DEEP_MODEL]
+        flash = public_workload.LIST_PRICES[bench.FAST_MODEL]
+        self.assertEqual(sonnet["input"], 2.0)
+        self.assertEqual(sonnet["output"], 10.0)
+        self.assertEqual(sonnet["cache_write"], 2.5)
+        self.assertEqual(sonnet["cache_read"], 0.10)
+        self.assertEqual(flash["input"], 0.30)
+        self.assertEqual(flash["output"], 2.50)
+        self.assertEqual(flash["cache_read"], 0.03)
 
 
 class PricingAndRouterTest(unittest.TestCase):

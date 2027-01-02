@@ -4,85 +4,191 @@ Offline benchmark and local log estimator for [RK Gateway](https://github.com/Re
 
 > **Note:** this repository is a simplified, reproducible model of RK Gateway's routing, response cache and Loop Guard, built for benchmarking. It is not the product's code, and the product's implementation differs.
 
-It replays the published 50-request agent workload and the 50-request runaway loop, and reproduces the verified RK Gateway benchmark numbers. It can also read your own JSONL logs and estimate what the same traffic would cost through RK Gateway.
+## Results
 
-Pure Python 3.10+ standard library. No `pip install`, no API keys, no network calls. Your logs never leave your machine.
-
-## Quickstart
+Reproduce with one command. No API keys, no network, no paid model calls.
 
 ```bash
 git clone https://github.com/ReiKappel/rk-gateway-bench && cd rk-gateway-bench && python3 bench.py
 ```
 
-Estimate savings on your own Claude Code logs:
+Headline figures from that command, using public list prices checked on 2027-01-02:
+
+| Result | Value |
+|---|---:|
+| Requests in the main workload | 500 |
+| Baseline cost (Claude Sonnet 5.5, cache-aware list prices) | $25.475085 |
+| RK Gateway cost (`rk-auto`) | $23.248163 |
+| Saved on the 500-request workload | $2.226922 (8.74%) |
+| Fast-routed (`google/gemini-3.5-flash-lite`) | 58 |
+| Flagship-routed (`anthropic/claude-sonnet-5.5`) | 442 |
+| 10-developer team, 30-day month, baseline | $386.29 |
+| 10-developer team, projected with this routing mix | $352.53 |
+| 10-developer team, projected monthly savings | $33.77 |
+| Runaway loop, 50 repeats | 5 served, 45 blocked, 90.00% burn prevented |
+
+**Quality is not measured.** This bench never calls a model, so it does not report resolve rate, answer quality, or the chance that a fast-routed task would have failed.
+
+The older 50-request mock with fixed 1000/500 token counts is still available as `python3 bench.py --legacy`. That mock saved 61.81% on a hand-built mix with many simple prompts. The 500-request public workload is the default result.
+
+## Quickstart
 
 ```bash
-python3 bench.py --logs ~/.claude/projects/
-```
-
-Machine-readable output:
-
-```bash
+python3 bench.py
 python3 bench.py --json
-python3 bench.py --logs ~/.claude/projects/ --json
-```
-
-Run the tests:
-
-```bash
+python3 bench.py --legacy
+python3 bench.py --logs ~/.claude/projects/
 python3 -m unittest discover -s tests -v
 ```
 
-## Reproduced output
+Pure Python 3.10+ standard library. The committed extracts in `data/` are enough to run the default bench offline.
 
-```text
-# RK Gateway offline benchmark
+## Method
 
-Offline simulation of RK Gateway routing, exact-match response cache and Agent Loop Guard.
-Fixed usage per completion: 1000 prompt tokens, 500 completion tokens. No API keys, no network.
+The default run has three scenarios.
 
-## Scenario 1: Mixed 50-request agent workload (auto-routing + response cache)
+### 1. 500 coding tasks with real agent token counts
 
-| Metric | Baseline (flagship, no cache) | RK Gateway (rk-auto + cache) |
-|---|---:|---:|
-| Total requests | 50 | 50 |
-| Flagship-routed (anthropic/claude-sonnet-5.5) | 50 | 18 |
-| Fast-routed (google/gemini-3.5-flash-lite) | 0 | 32 |
-| Cache hits | 0 | 13 |
-| Total cost (USD) | 0.350000 | 0.133650 |
+Task mix and routing text come from all 500 [SWE-bench Verified](https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified) problem statements. Each statement is a real GitHub issue. `rk-auto` scores that text with the same intent and complexity rules as the rest of this repository:
 
-Saved: $0.216350 (61.81%)
+- code intent, a fenced code block, or a long or complex prompt goes to `anthropic/claude-sonnet-5.5`
+- otherwise the request goes to `google/gemini-3.5-flash-lite`
 
-## Scenario 2: Runaway agent loop (Agent Loop Guard)
+On this set the router sends 58 tasks to the fast model and 442 to the flagship model. Most SWE-bench issues look like code work, so the router keeps them on the flagship model.
 
-| Metric | Value |
-|---|---:|
-| Loop requests sent | 50 |
-| Requests allowed before Loop Guard trips | 5 |
-| Requests blocked (HTTP 429 agent_loop_detected) | 45 |
-| Actual USD spent (guarded) | 0.035000 |
-| Unguarded loop USD | 0.350000 |
-| USD burn prevented | 0.315000 (90.00%) |
+Token counts come from [TraceLab v0.0.2](https://huggingface.co/datasets/UW-SyFI/TraceLab), a CC BY 4.0 trace of real Claude Code and Codex sessions. The bench keeps Claude Code rounds only. It takes every 610th Claude Code round in file order and keeps the first 500. Those 500 rounds are paired by index with the 500 SWE-bench tasks after sorting the tasks by `instance_id`. The pairing is deterministic and only joins the two public sources by index. TraceLab strips prompt text, so routing uses the SWE-bench statement and pricing uses the TraceLab token split.
+
+Each request is priced with provider cache accounting from the TraceLab round:
+
+- uncached input tokens at the model input price
+- cache-write tokens at the cache-write price
+- cache-read tokens at the cache-read price
+- output tokens at the output price
+
+The baseline sends every request to Claude Sonnet 5.5 with the same token counts. RK Gateway prices each request on the routed model. The 500 statements are unique, so the exact-match response cache records 0 hits on this workload.
+
+### 2. Conservative quality proxy
+
+Because quality is not measured, the bench also reports a stricter routing rule: send a task to the fast model only when `rk-auto` already chose the fast model **and** the SWE-bench Verified difficulty label is `<15 min fix`. That proxy sends 28 tasks to the fast model and saves 5.54% on the same 500 token profiles.
+
+This is not a quality score. Difficulty is a human estimate of fix time. A short labeled fix can still need the flagship model. The proxy does not show that the fast model would have solved the task.
+
+### 3. Loop Guard
+
+The runaway scenario resends one SWE-bench task, `astropy__astropy-12907`, 50 times with `temperature=0.7`. That temperature is above the cache limit, so the response cache cannot absorb the repeats. Each allowed call is priced with the TraceLab Claude Code round whose input length is the corpus median: 149779 input tokens and 785 output tokens. Loop Guard allows 5 repeats in a 60 second window and blocks the other 45 with HTTP 429.
+
+### Monthly team dollars
+
+TraceLab Claude Code traffic in the pinned release covers 46 users, 5319 sessions and 305445 rounds from 2025-10-03 to 2026-07-24 (293.51 days). The bench prices the corpus token totals at Sonnet 5.5 cache-aware list prices, divides by 46 users and by the span in 30-day months, then multiplies by 10. That is the 10-developer baseline: $386.29 per month.
+
+The routed monthly figure applies the 8.74% savings rate from the 500-request workload to that baseline. It is a projection, not a measured team invoice. Teams whose traffic is almost all flagship coding work should expect savings closer to this public workload than to the old 50-request mock.
+
+If every input token were billed at the uncached Sonnet 5.5 input price, the same 10-developer month would be $3127.87. The default figures use cache-aware prices because TraceLab shows that most Claude Code input tokens are cache reads.
+
+## Prices
+
+Checked on 2027-01-02. USD per 1 million tokens.
+
+| Model | Input | Output | Cache write | Cache read |
+|---|---:|---:|---:|---:|
+| `anthropic/claude-sonnet-5.5` | 2.00 | 10.00 | 2.50 | 0.10 |
+| `google/gemini-3.5-flash-lite` | 0.30 | 2.50 | 0.30 | 0.03 |
+
+Sources:
+
+- Anthropic Claude API pricing: https://platform.claude.com/docs/en/about-claude/pricing  
+  Claude Sonnet 5.5 standard global rates: input $2 / MTok, output $10 / MTok, 5-minute cache write $2.50 / MTok, cache hit $0.10 / MTok. The bench uses the 5-minute cache-write price because TraceLab does not record the cache TTL.
+- Google Gemini Developer API pricing: https://aistudio.google.com/docs/pricing  
+  Gemini 3.5 Flash-Lite standard rates: input $0.30 / MTok, output $2.50 / MTok, context caching $0.03 / MTok. The public page does not list a separate cache-write SKU for this model, so cache-write tokens are billed at the $0.30 input price.
+
+Claude Sonnet 5.6 is listed at the same $2 / $10 input and output prices on the same Anthropic page. The bench keeps Sonnet 5.5 because that is the flagship id used by this repository's router model.
+
+## Agent step routing check
+
+A later gateway rule can send an agent step to the fast model only when all of these hold:
+
+- the latest turn is only tool results
+- those results come from known observe tools such as grep, glob, ls, list_dir, or git_status, each at most 12000 chars, or from short reads such as read_file at most 4000 chars
+- the previous assistant turn named those tools
+- the results contain no error markers such as tracebacks
+- `max_tokens` is unset or at most 1024
+- edit, write, patch, shell, test, and unknown tools stay on the prompt router
+- first turns stay on the prompt router
+
+This bench does **not** add an "agent sessions with step routing" scenario. The TraceLab metadata is not enough to apply that rule without guessing.
+
+On the same 500 sampled Claude Code rounds used for token counts:
+
+- 424 rounds start with `tool_result`
+- 494 rounds have `round_index` greater than 0
+- 6 rounds have `round_index` 0
+- 419 rounds are tool results only, 76 are user messages only, and 5 mix both
+
+Fields that are present in TraceLab v0.0.2 and would be usable for a partial check:
+
+- `first_input_event_type`, `current_user_message_count`, `current_tool_result_count`, `current_tool_result_chars`
+- incoming `timing_events` of type `tool_result`: `tool_call_id`, `result_chars`, `is_error`
+- previous-round `tools`: `tool_name`, `tool_call_id`, `result_chars`, `is_error`
+- `round_index`
+
+On this 500-round sample, every incoming tool result joined to a previous-round tool name: 424 rounds and 526 tool-result events. Incoming `tool_result` events themselves do not carry `tool_name`.
+
+Fields required by the rule and missing from TraceLab:
+
+- `max_tokens` and `max_completion_tokens` are absent from every TraceLab v0.0.2 record. A missing field is not evidence that the original request left `max_tokens` unset.
+- Tool result text is stripped. Traceback strings and other error markers in the result body cannot be checked. The `is_error` flag is not the same test. On the 500-round sample, 18 incoming tool results have `is_error` true.
+- Prompt and user-message text are stripped. Rounds that fail the step rule, and first turns, would still need the prompt router. That router cannot run on TraceLab text.
+- The committed 500-row extract stores token counts and `first_input_event_type` only. It does not store the tool fields above.
+
+Because `max_tokens` and result text are missing, the bench keeps the current scenarios and headline numbers unchanged.
+
+## Limitations
+
+- Quality is not measured. No model is called.
+- The 500-request pairing joins SWE-bench issue text to TraceLab token counts from unrelated sessions. Routing and token volume are both real. They are not from the same original request.
+- TraceLab prompts are stripped, so `rk-auto` cannot be applied to the raw Claude Code turns. Routing uses SWE-bench issue text, which is a first-turn coding task, not a full tool loop.
+- TraceLab also omits `max_tokens` and tool-result text, so the conservative agent step-routing rule cannot be simulated honestly. See Agent step routing check.
+- SWE-bench Verified is 500 Python GitHub issues. It is not a full sample of day-to-day agent chat, and it under-represents short non-code prompts.
+- The monthly team figure scales TraceLab Claude Code users to a 10-developer team. TraceLab users are not a random sample of all companies.
+- Codex rounds are excluded from the dollar totals because the baseline model in this bench is Claude Sonnet 5.5.
+- Provider prompt caching is priced from TraceLab token splits. A team with a lower cache-hit rate will pay more than the cache-aware baseline.
+- The original 50-request mock remains in `--legacy` for continuity. It uses fixed token counts and a hand-built mix, so its 61.81% savings rate is not the default result.
+- List prices change. Re-check the cited pages before using these dollars in a purchase decision.
+
+## Reproduce and rebuild
+
+Default offline run:
+
+```bash
+python3 bench.py
+python3 bench.py --json
 ```
 
-`0.133650` rounds to `$0.1337` at four decimals.
+The committed extracts are:
 
-## What this is
+- `data/swebench_verified_tasks.jsonl`
+- `data/tracelab_claude_sample_500.jsonl`
+- `data/tracelab_claude_corpus.json`
 
-This repository is an offline simulation. It does not start RK Gateway and does not call any model provider. It reimplements three pieces of RK Gateway logic in plain Python and replays recorded requests through them in the same order the gateway uses: Loop Guard, then router, then response cache.
+To rebuild those extracts from upstream files:
 
-1. **Complexity routing.** The same intent scoring and complexity rules as `rk_gateway/router.py`. With `model=rk-auto`, simple requests go to `google/gemini-3.5-flash-lite` and code or complex requests go to `anthropic/claude-sonnet-5.5`. A request that names an explicit model keeps that model.
-2. **Exact-match response cache.** The cache key is the routed model, the normalized messages, tools, tool choice, response format, temperature, max tokens, seed and stop. Streamed requests and requests with `temperature` above 0.2 are not cached. Entries live 3600 seconds. A cache hit costs $0.
-3. **Agent Loop Guard.** Per session, within a sliding 60 second window, a prompt counts as a repeat when it is identical after normalization or has word-set Jaccard similarity of at least 0.9 with a recent prompt. After 5 repeats, further repeats are blocked (HTTP 429) and cost $0. Change the limit with `--threshold`.
+```bash
+python3 scripts/rebuild_workload.py \
+  --swebench /path/to/swebench_verified.json \
+  --tracelab /path/to/syfi_coding_trace.jsonl.gz
+```
 
-## Assumptions and limits
+TraceLab v0.0.2 JSONL SHA-256: `11ce51ec0a25e3d1d95b025bca2f7d1647e47571eb7cc968acd5fc64d4b4fb65`.
 
-- **Fixed token usage in the sample traces.** Every sample completion is priced at 1000 prompt tokens and 500 completion tokens, the fixed usage of the mock upstream in the original RK Gateway benchmark. Cost differences come only from routing, cache hits and blocked requests. Real prompts have different sizes, so absolute dollar amounts scale with your token counts.
-- **Prices** are RK Gateway's built-in table, USD per 1M tokens: `anthropic/claude-sonnet-5.5` input 2.00, output 10.00; `google/gemini-3.5-flash-lite` input 0.30, output 2.50. One flagship completion costs $0.007000 and one fast completion costs $0.001550 at the fixed usage.
-- **Baseline** is every request sent to `anthropic/claude-sonnet-5.5` with no cache and no Loop Guard.
-- **Workload mix matters.** Scenario 1 has 20 unique simple prompts, 18 repeated requests (no prompt more than 4 times) and 12 unique complex prompts. A workload with fewer simple or repeated requests saves less.
-- **The runaway loop** resends the same conversation 50 times with `temperature=0.7`, which is above the cache limit, so the cache cannot absorb the repeats.
-- The original benchmark runs the real RK Gateway app against a local mock upstream. This repository reproduces its results with a standalone copy of the rules, so you can check them without installing the gateway.
+Licenses and attribution: [data/ATTRIBUTION.md](data/ATTRIBUTION.md).
+
+## Legacy 50-request mock
+
+```bash
+python3 bench.py --legacy
+```
+
+That command still reproduces the original fixed-token numbers: $0.350000 baseline, $0.133650 routed, 61.81% saved, and a 50-request loop with 45 requests blocked.
 
 ## Your own logs (`--logs`)
 
@@ -109,6 +215,7 @@ Options:
 | `--force-auto` | off | Route every request as `rk-auto`, even if the log names an explicit model |
 | `--baseline` | `flagship` | `flagship` prices the baseline as `claude-sonnet-5.5`; `actual` uses the model named in the log |
 | `--json` | off | Print JSON instead of the table |
+| `--legacy` | off | Run the original 50-request mock |
 
 Without `--force-auto`, a request that names an explicit model such as `claude-sonnet-5-5` is kept on that model, which is what RK Gateway does. Routing savings then come only from requests sent with `auto` or `rk-auto`. Cache and Loop Guard savings apply either way.
 
@@ -116,13 +223,19 @@ Loop Guard state is kept per session (`sessionId` when present, otherwise per fi
 
 Projected monthly savings: if the log spans at least one day, the saved amount is scaled from the observed span to 30 days. If it spans less than one day, the projection assumes the same volume repeats daily for 30 days. Treat it as a rough estimate.
 
+The `--logs` path still uses the original per-token input and output prices in `bench.py`. It does not apply the cache-aware TraceLab pricing used by the default public workload.
+
 ## Links
 
 - RK Gateway: https://github.com/ReiKappel/rk-gateway-public
 - Live playground (no signup): https://rkgateway.dev/playground
 - Savings calculator: https://rkgateway.dev/calculator
 - Claude Code cost guide: https://rkgateway.dev/guides/claude-code-cost
+- SWE-bench Verified: https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified
+- TraceLab: https://github.com/uw-syfi/TraceLab
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Bench code: Apache-2.0. See [LICENSE](LICENSE).
+
+SWE-bench extract: MIT. TraceLab extract: CC BY 4.0. See [data/ATTRIBUTION.md](data/ATTRIBUTION.md).
